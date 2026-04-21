@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WayAssist — Accessible Waymo Companion</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:       #0a0e1a;
+  --bg2:      #111827;
+  --surface:  #1e2d45;
+  --border:   rgba(99,179,237,0.15);
+  --blue:     #3b82f6;
+  --blue-dim: #1d4ed8;
+  --cyan:     #22d3ee;
+  --green:    #10b981;
+  --red:      #ef4444;
+  --text:     #e2e8f0;
+  --text-dim: #94a3b8;
+  --text-faint:#475569;
+  --radius:   14px;
+  --radius-sm:8px;
+  --font:     'DM Sans', sans-serif;
+  --mono:     'DM Mono', monospace;
+}
+html, body { height:100%; background:var(--bg); font-family:var(--font); color:var(--text); overflow:hidden; }
+
+.screen { position:absolute; inset:0; display:flex; flex-direction:column; opacity:0; pointer-events:none; transition:opacity .3s ease, transform .3s ease; transform:translateY(10px); overflow-y:auto; }
+.screen.active { opacity:1; pointer-events:all; transform:translateY(0); }
+
+/* ── WELCOME ─────────────────────── */
+#s-welcome { align-items:center; justify-content:center; padding:28px 24px; background:radial-gradient(ellipse at 30% 20%, #1a3a5c 0%, var(--bg) 60%); }
+.logo-mark { width:60px; height:60px; border-radius:16px; background:linear-gradient(135deg,var(--blue),var(--cyan)); display:flex; align-items:center; justify-content:center; font-size:26px; margin-bottom:16px; box-shadow:0 0 36px rgba(59,130,246,.4); }
+#s-welcome h1 { font-size:1.9rem; font-weight:700; letter-spacing:-.5px; }
+#s-welcome h1 span { color:var(--cyan); }
+#s-welcome > p { color:var(--text-dim); margin-top:6px; text-align:center; max-width:300px; font-size:.88rem; }
+.field { margin-top:22px; width:100%; max-width:320px; }
+.field label { font-size:.72rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:.08em; display:block; margin-bottom:5px; }
+.field input { width:100%; padding:12px 15px; border-radius:var(--radius-sm); background:var(--surface); border:1px solid var(--border); color:var(--text); font-family:var(--font); font-size:.95rem; outline:none; transition:border-color .2s; }
+.field input:focus { border-color:var(--blue); }
+.field input::placeholder { color:var(--text-faint); }
+.pref-section { margin-top:22px; width:100%; max-width:320px; }
+.pref-section > p { font-size:.72rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:.08em; margin-bottom:9px; }
+.prefs-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.pref-btn { background:var(--surface); border:1.5px solid var(--border); border-radius:var(--radius); padding:13px 10px; cursor:pointer; transition:all .2s; text-align:center; color:var(--text-dim); font-family:var(--font); font-size:.82rem; }
+.pref-btn .pi { font-size:1.35rem; display:block; margin-bottom:5px; }
+.pref-btn:hover { border-color:var(--blue); color:var(--text); }
+.pref-btn.selected { background:rgba(59,130,246,.15); border-color:var(--blue); color:var(--text); }
+.start-btn { margin-top:22px; width:100%; max-width:320px; padding:15px; border-radius:var(--radius); border:none; background:linear-gradient(135deg,var(--blue),var(--blue-dim)); color:#fff; font-family:var(--font); font-size:.95rem; font-weight:600; cursor:pointer; transition:all .2s; box-shadow:0 4px 22px rgba(59,130,246,.35); }
+.start-btn:hover { transform:translateY(-1px); }
+
+/* ── DASHBOARD ───────────────────── */
+#s-dash { background:var(--bg); }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:13px 17px; background:var(--bg2); border-bottom:1px solid var(--border); flex-shrink:0; }
+.brand { display:flex; align-items:center; gap:9px; }
+.mini-logo { width:28px; height:28px; border-radius:7px; background:linear-gradient(135deg,var(--blue),var(--cyan)); display:flex; align-items:center; justify-content:center; font-size:12px; }
+.brand-text { font-weight:700; font-size:.9rem; }
+.brand-text em { color:var(--cyan); font-style:normal; }
+.live-badge { display:flex; align-items:center; gap:5px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); border-radius:20px; padding:3px 10px; font-size:.7rem; color:var(--green); font-weight:500; }
+.live-dot { width:6px; height:6px; border-radius:50%; background:var(--green); animation:pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.85)} }
+
+.dash-body { flex:1; overflow-y:auto; padding:13px; display:flex; flex-direction:column; gap:11px; }
+
+/* Tabs inside dashboard */
+.tab-panel { display:none; flex-direction:column; gap:11px; }
+.tab-panel.active { display:flex; }
+
+.stats-row { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; }
+.stat-card { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:12px 10px; text-align:center; }
+.stat-val { font-size:1.4rem; font-weight:700; font-family:var(--mono); color:var(--cyan); line-height:1; }
+.stat-unit { font-size:.6rem; color:var(--text-faint); }
+.stat-label { font-size:.7rem; color:var(--text-dim); margin-top:3px; }
+
+.card { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:13px; }
+.card-lbl { font-size:.7rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:.08em; margin-bottom:9px; }
+
+.route-visual { position:relative; height:84px; }
+.road { position:absolute; bottom:9px; left:0; right:0; height:10px; background:var(--surface); border-radius:5px; overflow:hidden; }
+.road-fill { height:100%; background:linear-gradient(90deg,var(--blue),var(--cyan)); border-radius:5px; transition:width 1.8s ease; box-shadow:0 0 10px rgba(34,211,238,.35); }
+.car-icon { position:absolute; bottom:3px; font-size:17px; transition:left 1.8s ease; }
+.dest-pin { position:absolute; right:0; bottom:18px; font-size:15px; }
+.route-ends { display:flex; justify-content:space-between; margin-top:5px; }
+.route-ends span { font-size:.74rem; color:var(--text-dim); }
+.route-ends span b { color:var(--text); }
+
+.notif { background:rgba(59,130,246,.1); border:1px solid rgba(59,130,246,.28); border-radius:var(--radius-sm); padding:10px 12px; display:none; gap:8px; align-items:flex-start; animation:sld .3s ease; }
+.notif.show { display:flex; }
+@keyframes sld { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+.n-title { font-weight:600; font-size:.8rem; margin-bottom:1px; }
+.n-body { color:var(--text-dim); font-size:.75rem; }
+
+.status-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+.status-item { text-align:center; }
+.si-icon { font-size:1.15rem; }
+.si-lbl { font-size:.6rem; color:var(--text-faint); margin-top:2px; }
+.si-val { font-size:.66rem; color:var(--green); font-weight:600; }
+
+/* ROUTE TAB */
+.road-svg { width:100%; height:120px; border-radius:var(--radius-sm); background:var(--surface); }
+.turn-step { display:flex; align-items:flex-start; gap:11px; padding:11px 0; border-bottom:1px solid var(--border); }
+.turn-step:last-child { border-bottom:none; }
+.ts-icon { width:32px; height:32px; border-radius:50%; background:var(--surface); display:flex; align-items:center; justify-content:center; font-size:.9rem; flex-shrink:0; }
+.ts-active .ts-icon { background:rgba(59,130,246,.2); border:1px solid var(--blue); }
+.ts-info { flex:1; }
+.ts-name { font-size:.86rem; font-weight:600; }
+.ts-active .ts-name { color:var(--cyan); }
+.ts-detail { font-size:.73rem; color:var(--text-dim); margin-top:2px; }
+.ts-dist { font-size:.73rem; color:var(--text-faint); font-family:var(--mono); white-space:nowrap; }
+.route-meta { display:flex; justify-content:space-between; font-size:.8rem; color:var(--text-dim); }
+.route-meta b { color:var(--text); }
+.route-meta em { color:var(--cyan); font-style:normal; font-family:var(--mono); }
+
+/* Bottom nav */
+.bottom-bar { display:flex; border-top:1px solid var(--border); background:var(--bg2); flex-shrink:0; }
+.nav-btn { flex:1; padding:12px 8px; background:none; border:none; color:var(--text-faint); font-family:var(--font); font-size:.66rem; cursor:pointer; transition:all .2s; display:flex; flex-direction:column; align-items:center; gap:3px; position:relative; }
+.nav-btn .nb-icon { font-size:1.1rem; transition:transform .2s; }
+.nav-btn.active, .nav-btn:hover { color:var(--cyan); }
+.nav-btn.active .nb-icon { transform:scale(1.12); }
+.cbadge { position:absolute; top:7px; right:calc(50% - 19px); background:var(--red); color:#fff; border-radius:10px; font-size:.57rem; padding:1px 5px; font-weight:700; display:none; }
+.cbadge.show { display:block; }
+
+/* ── CHAT ────────────────────────── */
+#s-chat { background:var(--bg); }
+.chat-topbar { display:flex; align-items:center; gap:10px; padding:13px 17px; background:var(--bg2); border-bottom:1px solid var(--border); flex-shrink:0; }
+.back-btn { background:none; border:none; color:var(--text-dim); font-size:1.15rem; cursor:pointer; padding:4px; line-height:1; transition:color .2s; }
+.back-btn:hover { color:var(--text); }
+.chat-av { width:34px; height:34px; border-radius:9px; background:linear-gradient(135deg,var(--blue),var(--cyan)); display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; }
+.chat-hdr { flex:1; }
+.chat-hdr h3 { font-size:.88rem; font-weight:600; }
+.chat-hdr p { font-size:.7rem; color:var(--green); }
+
+.messages { flex:1; overflow-y:auto; padding:13px; display:flex; flex-direction:column; gap:10px; }
+.msg { max-width:86%; display:flex; flex-direction:column; animation:mi .22s ease; }
+@keyframes mi { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
+.msg.bot { align-self:flex-start; }
+.msg.user { align-self:flex-end; }
+.msg-bub { padding:10px 13px; border-radius:15px; font-size:.85rem; line-height:1.55; }
+.msg.bot .msg-bub { background:var(--surface); border:1px solid var(--border); border-bottom-left-radius:3px; }
+.msg.user .msg-bub { background:linear-gradient(135deg,var(--blue),var(--blue-dim)); color:#fff; border-bottom-right-radius:3px; }
+.msg-t { font-size:.6rem; color:var(--text-faint); margin-top:3px; padding:0 4px; }
+.msg.user .msg-t { text-align:right; }
+
+.typing { align-self:flex-start; background:var(--surface); border:1px solid var(--border); border-radius:15px; border-bottom-left-radius:3px; padding:10px 14px; display:none; gap:4px; align-items:center; }
+.typing.show { display:flex; }
+.td { width:6px; height:6px; border-radius:50%; background:var(--text-dim); animation:tb 1.2s infinite; }
+.td:nth-child(2){animation-delay:.2s} .td:nth-child(3){animation-delay:.4s}
+@keyframes tb { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+
+.chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 13px 8px; }
+.chip { background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:5px 12px; color:var(--text-dim); font-family:var(--font); font-size:.73rem; cursor:pointer; transition:all .2s; white-space:nowrap; }
+.chip:hover { border-color:var(--blue); color:var(--cyan); }
+
+.chat-bar { display:flex; align-items:center; gap:8px; padding:10px 13px; background:var(--bg2); border-top:1px solid var(--border); flex-shrink:0; }
+.chat-input { flex:1; background:var(--surface); border:1px solid var(--border); border-radius:22px; padding:9px 14px; color:var(--text); font-family:var(--font); font-size:.86rem; outline:none; transition:border-color .2s; }
+.chat-input:focus { border-color:var(--blue); }
+.chat-input::placeholder { color:var(--text-faint); }
+.ic-btn { width:38px; height:38px; border-radius:50%; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:.95rem; flex-shrink:0; transition:all .2s; }
+.send-btn { background:linear-gradient(135deg,var(--blue),var(--blue-dim)); color:#fff; }
+.send-btn:hover { transform:scale(1.06); box-shadow:0 3px 12px rgba(59,130,246,.4); }
+.voice-btn { background:var(--surface); border:1px solid var(--border); color:var(--text-dim); }
+.voice-btn:hover { border-color:var(--cyan); color:var(--cyan); }
+.voice-btn.listening { background:rgba(239,68,68,.15); border-color:var(--red); color:var(--red); animation:vp 1s infinite; }
+@keyframes vp { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.4)} 50%{box-shadow:0 0 0 7px rgba(239,68,68,0)} }
+
+/* ── SUMMARY ─────────────────────── */
+#s-summary { align-items:center; padding:28px 22px 40px; background:radial-gradient(ellipse at 70% 10%, #0d2d1a 0%, var(--bg) 55%); }
+.check-circle { width:66px; height:66px; border-radius:50%; background:linear-gradient(135deg,var(--green),#059669); display:flex; align-items:center; justify-content:center; font-size:1.8rem; margin-bottom:13px; box-shadow:0 0 34px rgba(16,185,129,.35); animation:popIn .4s cubic-bezier(.34,1.56,.64,1); }
+@keyframes popIn { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+#s-summary h2 { font-size:1.4rem; font-weight:700; }
+#s-summary > p { color:var(--text-dim); font-size:.86rem; margin-top:5px; text-align:center; }
+.trip-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; width:100%; max-width:320px; margin-top:22px; }
+.ts-card { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:12px; text-align:center; }
+.ts-v { font-size:1.25rem; font-weight:700; color:var(--cyan); font-family:var(--mono); }
+.ts-l { font-size:.66rem; color:var(--text-faint); margin-top:3px; }
+.rating-card { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:16px; width:100%; max-width:320px; margin-top:10px; text-align:center; }
+.rating-card p { font-size:.8rem; color:var(--text-dim); margin-bottom:9px; }
+.stars { display:flex; justify-content:center; gap:8px; }
+.star { font-size:1.6rem; cursor:pointer; transition:transform .15s; filter:grayscale(1) opacity(.35); }
+.star:hover, .star.lit { filter:none; transform:scale(1.12); }
+.pref-recap { background:var(--bg2); border:1px solid var(--border); border-radius:var(--radius); padding:13px; width:100%; max-width:320px; margin-top:10px; }
+.pref-recap p { font-size:.7rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:.08em; margin-bottom:7px; }
+.ptags { display:flex; flex-wrap:wrap; gap:6px; }
+.ptag { background:rgba(59,130,246,.12); border:1px solid rgba(59,130,246,.25); border-radius:20px; padding:3px 10px; font-size:.73rem; color:var(--blue); }
+.new-btn { margin-top:18px; width:100%; max-width:320px; padding:14px; border-radius:var(--radius); border:none; background:linear-gradient(135deg,var(--blue),var(--blue-dim)); color:#fff; font-family:var(--font); font-size:.92rem; font-weight:600; cursor:pointer; transition:all .2s; box-shadow:0 4px 20px rgba(59,130,246,.3); }
+.new-btn:hover { transform:translateY(-1px); }
+
+::-webkit-scrollbar { width:3px; } ::-webkit-scrollbar-thumb { background:var(--surface); border-radius:3px; }
+</style>
+</head>
+<body>
+
+<!-- SCREEN 1: WELCOME -->
+<section class="screen active" id="s-welcome">
+  <div class="logo-mark">🚗</div>
+  <h1>Way<span>Assist</span></h1>
+  <p>Your accessible Waymo companion — personalized to ride with you, not just for you.</p>
+  <div class="field">
+    <label for="pname">Your name</label>
+    <input type="text" id="pname" placeholder="e.g. Alex" />
+  </div>
+  <div class="pref-section">
+    <p>Select your accessibility needs</p>
+    <div class="prefs-grid">
+      <button class="pref-btn" data-pref="visual"><span class="pi">👁️</span>Visual Impairment</button>
+      <button class="pref-btn" data-pref="hearing"><span class="pi">👂</span>Hearing Impairment</button>
+      <button class="pref-btn" data-pref="mobility"><span class="pi">♿</span>Mobility Assistance</button>
+      <button class="pref-btn" data-pref="cognitive"><span class="pi">🧠</span>Cognitive Support</button>
+    </div>
+  </div>
+  <button class="start-btn" id="start-btn">Start My Ride →</button>
+</section>
+
+<!-- SCREEN 2: DASHBOARD -->
+<section class="screen" id="s-dash">
+  <div class="topbar">
+    <div class="brand">
+      <div class="mini-logo">🚗</div>
+      <span class="brand-text">Way<em>Assist</em></span>
+    </div>
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+  </div>
+
+  <div class="dash-body">
+
+    <!-- TAB: DASHBOARD -->
+    <div class="tab-panel active" id="tab-dashboard">
+      <div class="stats-row">
+        <div class="stat-card"><div class="stat-val" id="speed-val">24</div><div class="stat-unit">MPH</div><div class="stat-label">Speed</div></div>
+        <div class="stat-card"><div class="stat-val" id="eta-val">8</div><div class="stat-unit">MIN</div><div class="stat-label">ETA</div></div>
+        <div class="stat-card"><div class="stat-val" id="dist-val">2.4</div><div class="stat-unit">MI</div><div class="stat-label">Distance</div></div>
+      </div>
+
+      <div class="notif" id="notif">
+        <div id="n-icon" style="font-size:1rem;flex-shrink:0">ℹ️</div>
+        <div><div class="n-title" id="n-title"></div><div class="n-body" id="n-body"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-lbl">Route Progress</div>
+        <div class="route-visual">
+          <div class="dest-pin">📍</div>
+          <div class="car-icon" id="car-icon">🚙</div>
+          <div class="road"><div class="road-fill" id="road-fill" style="width:4%"></div></div>
+        </div>
+        <div class="route-ends">
+          <span>🔵 <b>Your pickup</b></span>
+          <span><b>Destination</b> 📌</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-lbl">Vehicle Status</div>
+        <div class="status-grid">
+          <div class="status-item"><div class="si-icon">🔒</div><div class="si-lbl">Doors</div><div class="si-val">Locked</div></div>
+          <div class="status-item"><div class="si-icon">❄️</div><div class="si-lbl">Climate</div><div class="si-val" id="climate-val">72°F</div></div>
+          <div class="status-item"><div class="si-icon">📡</div><div class="si-lbl">Sensors</div><div class="si-val">Active</div></div>
+          <div class="status-item"><div class="si-icon">🛡️</div><div class="si-lbl">Safety</div><div class="si-val">All OK</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: ROUTE -->
+    <div class="tab-panel" id="tab-route">
+      <div class="card">
+        <div class="card-lbl">Live Route Map</div>
+        <svg class="road-svg" viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg">
+          <rect width="320" height="120" fill="#1a2235"/>
+          <line x1="0" y1="40" x2="320" y2="40" stroke="#243352" stroke-width="1"/>
+          <line x1="0" y1="80" x2="320" y2="80" stroke="#243352" stroke-width="1"/>
+          <line x1="80" y1="0" x2="80" y2="120" stroke="#243352" stroke-width="1"/>
+          <line x1="160" y1="0" x2="160" y2="120" stroke="#243352" stroke-width="1"/>
+          <line x1="240" y1="0" x2="240" y2="120" stroke="#243352" stroke-width="1"/>
+          <path d="M 15 60 Q 85 60 125 42 Q 165 24 220 42 Q 260 56 305 60" stroke="#2E4A6B" stroke-width="13" fill="none" stroke-linecap="round"/>
+          <path d="M 15 60 Q 85 60 125 42 Q 165 24 220 42 Q 260 56 305 60" stroke="#22d3ee" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.8" stroke-dasharray="6,5"/>
+          <circle id="map-dot" cx="15" cy="60" r="6" fill="#3b82f6" stroke="#fff" stroke-width="2"/>
+          <text x="295" y="52" font-size="13">📍</text>
+          <text x="8" y="80" font-size="7" fill="#475569">Start</text>
+          <text x="268" y="80" font-size="7" fill="#475569">Destination</text>
+        </svg>
+      </div>
+      <div class="card">
+        <div class="card-lbl">Turn-by-Turn</div>
+        <div class="turn-step ts-active">
+          <div class="ts-icon">➡️</div>
+          <div class="ts-info"><div class="ts-name">Head east on Peachtree St NE</div><div class="ts-detail">Current segment — in progress</div></div>
+          <div class="ts-dist">0.4 mi</div>
+        </div>
+        <div class="turn-step">
+          <div class="ts-icon">↙️</div>
+          <div class="ts-info"><div class="ts-name">Turn left onto Spring St NW</div><div class="ts-detail">In about 0.4 miles</div></div>
+          <div class="ts-dist">0.3 mi</div>
+        </div>
+        <div class="turn-step">
+          <div class="ts-icon">➡️</div>
+          <div class="ts-info"><div class="ts-name">Continue on Ivan Allen Jr Blvd</div><div class="ts-detail">Straight ahead</div></div>
+          <div class="ts-dist">0.9 mi</div>
+        </div>
+        <div class="turn-step">
+          <div class="ts-icon">↘️</div>
+          <div class="ts-info"><div class="ts-name">Turn right — arrive at destination</div><div class="ts-detail">Drop-off on right side of road</div></div>
+          <div class="ts-dist">0.8 mi</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="route-meta">
+          <span>Total distance <b>2.4 mi</b></span>
+          <span>ETA <em id="route-eta-lbl">8 min</em></span>
+        </div>
+        <div style="margin-top:8px;font-size:.75rem;color:var(--text-faint)">🟢 Route clear — no incidents reported</div>
+      </div>
+    </div>
+
+  </div><!-- end dash-body -->
+
+  <nav class="bottom-bar">
+    <button class="nav-btn active" id="nav-dashboard" data-tab="dashboard">
+      <span class="nb-icon">📊</span>Dashboard
+    </button>
+    <button class="nav-btn" id="nav-route" data-tab="route">
+      <span class="nb-icon">🗺️</span>Route
+    </button>
+    <button class="nav-btn" id="nav-chat" data-tab="chat">
+      <span class="nb-icon">💬</span>Assistant
+      <span class="cbadge" id="chat-badge">1</span>
+    </button>
+  </nav>
+</section>
+
+<!-- SCREEN 3: CHAT -->
+<section class="screen" id="s-chat">
+  <div class="chat-topbar">
+    <button class="back-btn" id="back-btn">←</button>
+    <div class="chat-av">🤖</div>
+    <div class="chat-hdr">
+      <h3>WayAssist Assistant</h3>
+      <p>● Online — ride context active</p>
+    </div>
+  </div>
+  <div class="messages" id="messages"></div>
+  <div class="typing" id="typing"><div class="td"></div><div class="td"></div><div class="td"></div></div>
+  <div class="chips" id="chips">
+    <button class="chip">How long until we arrive?</button>
+    <button class="chip">Why did we slow down?</button>
+    <button class="chip">Make it cooler</button>
+    <button class="chip">Will the car wait for me?</button>
+    <button class="chip">Where are we?</button>
+    <button class="chip">I need emergency help</button>
+    <button class="chip">Stop the car</button>
+    <button class="chip">Is this safe?</button>
+  </div>
+  <div class="chat-bar">
+    <button class="ic-btn voice-btn" id="voice-btn">🎙️</button>
+    <input class="chat-input" id="chat-input" type="text" placeholder="Ask anything about your ride…" autocomplete="off" />
+    <button class="ic-btn send-btn" id="send-btn">➤</button>
+  </div>
+</section>
+
+<!-- SCREEN 4: SUMMARY -->
+<section class="screen" id="s-summary">
+  <div class="check-circle">✓</div>
+  <h2>Ride Complete!</h2>
+  <p id="sum-greet">Thanks for riding. Here's your summary.</p>
+  <div class="trip-stats">
+    <div class="ts-card"><div class="ts-v">8</div><div class="ts-l">Minutes</div></div>
+    <div class="ts-card"><div class="ts-v">2.4</div><div class="ts-l">Miles</div></div>
+    <div class="ts-card"><div class="ts-v" id="sum-chats">0</div><div class="ts-l">Chats</div></div>
+  </div>
+  <div class="rating-card">
+    <p>How was your accessibility experience?</p>
+    <div class="stars">
+      <span class="star" data-v="1">⭐</span>
+      <span class="star" data-v="2">⭐</span>
+      <span class="star" data-v="3">⭐</span>
+      <span class="star" data-v="4">⭐</span>
+      <span class="star" data-v="5">⭐</span>
+    </div>
+  </div>
+  <div class="pref-recap">
+    <p>Accessibility features active this ride</p>
+    <div class="ptags" id="ptags"></div>
+  </div>
+  <button class="new-btn" id="new-btn">Book Another Ride</button>
+</section>
+
+<script>
+// ═══════════════ STATE ═══════════════
+const S = {
+  name:'there', prefs:[], chatCount:0,
+  progress:0, eta:8, dist:2.4, speed:24,
+  rideTimer:null, pendingGreet:null, activeTab:'dashboard'
+};
+const PREF_LABELS = { visual:'Visual Impairment', hearing:'Hearing Impairment', mobility:'Mobility Assistance', cognitive:'Cognitive Support' };
+
+// ═══════════════ UTILS ═══════════════
+function goTo(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function ts() {
+  const d = new Date();
+  return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+}
+
+// ═══════════════ SCREEN 1 ═══════════════
+document.querySelectorAll('.pref-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    btn.classList.toggle('selected');
+    const p = btn.dataset.pref;
+    S.prefs = S.prefs.includes(p) ? S.prefs.filter(x => x !== p) : [...S.prefs, p];
+  });
+});
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  S.name = document.getElementById('pname').value.trim() || 'there';
+  goTo('s-dash');
+  startRide();
+});
+
+// ═══════════════ BOTTOM NAV (FIXED) ═══════════════
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+
+    if (tab === 'chat') {
+      goTo('s-chat');
+      document.getElementById('chat-badge').classList.remove('show');
+      if (!document.getElementById('messages').children.length) {
+        deliverGreeting();
+      }
+      return;
+    }
+
+    // Switch tab panel inside dashboard
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    S.activeTab = tab;
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.add('active');
+  });
+});
+
+// ═══════════════ RIDE SIMULATION ═══════════════
+function startRide() {
+  let tick = 0;
+  // Queue greeting
+  setTimeout(() => {
+    const note = S.prefs.length
+      ? ` I've loaded your accessibility profile: ${S.prefs.map(p => PREF_LABELS[p]).join(', ')}.`
+      : '';
+    S.pendingGreet = `Hi ${S.name}! 👋${note} Your ride is live — I have real-time access to your trip data. Ask me anything!`;
+    document.getElementById('chat-badge').classList.add('show');
+  }, 2500);
+
+  S.rideTimer = setInterval(() => {
+    tick++;
+    S.progress = Math.min(100, tick * 2.5);
+    S.eta       = Math.max(0, 8 - Math.floor(tick / 5));
+    S.dist      = Math.max(0, parseFloat((2.4 - tick * 0.06).toFixed(1)));
+    S.speed     = Math.round(22 + Math.sin(tick * 0.9) * 9 + Math.random() * 4);
+
+    document.getElementById('speed-val').textContent = S.speed;
+    document.getElementById('eta-val').textContent   = S.eta;
+    document.getElementById('dist-val').textContent  = S.dist;
+    document.getElementById('road-fill').style.width = S.progress + '%';
+    document.getElementById('car-icon').style.left   = Math.max(0, S.progress - 7) + '%';
+    document.getElementById('route-eta-lbl').textContent = S.eta + ' min';
+
+    // Move SVG map dot
+    const dot = document.getElementById('map-dot');
+    if (dot) dot.setAttribute('cx', Math.min(305, 15 + S.progress * 2.9));
+
+    // Proactive notifications — directly solving Phase 1 problem
+    if (tick === 5)  notify('🚦','Brief Slowdown','Traffic signal ahead — back to speed in ~30 seconds.');
+    if (tick === 15) notify('🔀','Route Updated', 'Slight detour taken — ETA adjusted by 1 minute.');
+    if (tick === 32) notify('📍','Almost There',  `Arriving in ${S.eta} min — your door will open on the right side.`);
+
+    if (S.progress >= 100) {
+      clearInterval(S.rideTimer);
+      setTimeout(showSummary, 1200);
+    }
+  }, 1100);
+}
+
+function notify(icon, title, body) {
+  document.getElementById('n-icon').textContent = icon;
+  document.getElementById('n-title').textContent = title;
+  document.getElementById('n-body').textContent  = body;
+  const el = document.getElementById('notif');
+  el.classList.add('show');
+  document.getElementById('chat-badge').classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 5500);
+}
+
+// ═══════════════ CHAT ═══════════════
+document.getElementById('back-btn').addEventListener('click', () => {
+  goTo('s-dash');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('nav-' + S.activeTab).classList.add('active');
+});
+
+function deliverGreeting() {
+  addMsg('bot', S.pendingGreet || `Hey ${S.name}! I'm your WayAssist assistant. What can I help with?`);
+  S.pendingGreet = null;
+}
+
+function addMsg(from, html) {
+  const wrap = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.className = `msg ${from}`;
+  div.innerHTML  = `<div class="msg-bub">${html}</div><div class="msg-t">${ts()}</div>`;
+  wrap.appendChild(div);
+  wrap.scrollTop = wrap.scrollHeight;
+  if (from === 'user') S.chatCount++;
+}
+
+function showTyping()  { const t=document.getElementById('typing'); t.classList.add('show'); document.getElementById('messages').scrollTop=99999; }
+function hideTyping()  { document.getElementById('typing').classList.remove('show'); }
+
+// ─── CHATBOT BRAIN ───
+function reply(raw) {
+  const m   = raw.toLowerCase().trim();
+  const eta = S.eta, spd = S.speed, dist = S.dist, nm = S.name;
+  const mob = S.prefs.includes('mobility');
+  const vis = S.prefs.includes('visual');
+  const hea = S.prefs.includes('hearing');
+
+  // Greetings
+  if (/^(hi|hello|hey|yo|sup|good morning|good afternoon)\b/.test(m))
+    return `Hi ${nm}! 😊 You're ${eta} min from your destination. What can I help with?`;
+
+  // ETA / arrival / time / distance
+  if (/\b(eta|how long|time|arrive|arrival|when|minutes|far|distance|soon)\b/.test(m))
+    return `You're about <b>${eta} minute${eta===1?'':'s'}</b> away, with <b>${dist} miles</b> remaining. Current speed: ${spd} mph. ${mob ? '♿ I\'ll alert you 1 min before arrival to get ready.' : ''}`;
+
+  // STOP THE CAR / PULL OVER (Phase 1 key scenario)
+  if (/\b(stop|pull over|stop the car|please stop|halt|pause the car|can you stop)\b/.test(m))
+    return `⚠️ Waymo vehicles are fully autonomous and <b>cannot be stopped mid-route</b> without cause — this protects everyone's safety. <br><br>If this is an <b>emergency</b>, say "emergency" and I'll connect you to a live Waymo operator immediately. If you need a comfort stop, I can flag that for a future ride. 🚗`;
+
+  // SLOW / BRAKE / WHY STOP / TRAFFIC
+  if (/\b(slow|brake|traffic|why stop|why slow|red light|signal|pedestrian|crossing|stopped)\b/.test(m))
+    return `The vehicle detected a <b>${Math.random()>.5?'traffic signal':'pedestrian crossing'}</b> ahead and slowed safely. This is completely normal — Waymo's sensors catch these before a human driver would. We'll be at normal speed within ~30 seconds. ✅`;
+
+  // WHERE ARE WE / LOCATION / STREET
+  if (/\b(where|location|street|road|which|surroundings|area|neighborhood|around|current)\b/.test(m))
+    return vis
+      ? `You're on <b>Peachtree Street NE</b>, heading toward Spring Street NW — a commercial area. Light traffic. Next turn (left) in ~0.4 miles. ETA: ${eta} min. Want me to keep narrating your surroundings? 🔊`
+      : `Currently on <b>Peachtree Street NE</b>, heading downtown Atlanta. Next turn in 0.4 miles. ETA: ${eta} min. Check the Route tab for full turn-by-turn! 🗺️`;
+
+  // TEMPERATURE / CLIMATE / AC
+  if (/\b(cool|cold|warm|hot|heat|ac|air|temperature|temp|climate|stuffy|freezing|burning)\b/.test(m)) {
+    const isCool = /\b(cool|cold|ac|lower|less warm|cooler)\b/.test(m);
+    const newT   = isCool ? 68 : 76;
+    document.getElementById('climate-val').textContent = newT + '°F';
+    return `Done! ❄️ Cabin temperature adjusted to <b>${newT}°F</b>. The status panel on your dashboard is updated. Want it warmer or cooler still?`;
+  }
+
+  // DOOR / CURB / WHEELCHAIR / BOARDING / EXIT
+  if (/\b(door|curb|wheelchair|wait|ramp|exit|step|board|get out|get off|ready)\b/.test(m))
+    return mob
+      ? `♿ Your profile is set for mobility assistance. The car will come to a <b>complete full stop</b> — you'll hear a chime before the door unlocks. I'll send you a 1-minute warning before arrival. Your exit door will be on the <b>right side</b>. Take all the time you need. 🙏`
+      : `When we arrive, the car fully stops before the door unlocks — you'll hear a chime. Your door will be on the <b>right side</b>. No rush — the car waits for you.`;
+
+  // MUSIC / AUDIO / QUIET
+  if (/\b(music|sound|audio|quiet|volume|mute|noise|song|speaker|play)\b/.test(m))
+    return /\b(quiet|mute|off|stop|no music|silence)\b/.test(m)
+      ? `Done — in-cabin audio is muted. 🤫`
+      : `In-cabin audio is currently off. I can request ambient music through Waymo — would you like something relaxing or energizing? 🎵`;
+
+  // EMERGENCY / HELP / MEDICAL / 911
+  if (/\b(emergency|urgent|help|medical|911|danger|sick|hurt|pain|scared|unsafe|attack|call)\b/.test(m))
+    return `🚨 <b>Contacting a live Waymo operator NOW.</b> Stay calm — vehicle safety systems are active and support has been notified. For life-threatening emergencies, also call <b>911</b>. The vehicle will not move until you are safe.`;
+
+  // COMPLAINT / BILLING / ISSUE
+  if (/\b(complaint|billing|charge|overcharged|refund|report|issue|problem|wrong charge)\b/.test(m))
+    return `Logged and flagged. 📋 A Waymo human agent will contact you via your registered email after the ride. Nothing else needed from you right now.`;
+
+  // IS IT SAFE / SAFETY / NERVOUS
+  if (/\b(safe|safety|scared|nervous|worried|dangerous|trust|reliable)\b/.test(m))
+    return `Completely valid concern. Waymo uses <b>lidar, radar, and 360° cameras</b> to see everything around the car. All sensors show green right now. The 6th-gen Waymo Driver detects obstacles before a human driver typically would. You're in safe hands. 🛡️`;
+
+  // HEARING / CAPTIONS / VISUAL ALERTS
+  if (/\b(caption|subtitle|vibrate|visual alert|deaf|hearing|sound off)\b/.test(m))
+    return hea
+      ? `Your hearing impairment profile is active. All my alerts are visual — on-screen cards and dashboard notifications. I never rely on audio-only updates for you. ♿`
+      : `I can switch to visual-only mode if that helps. All key updates also appear as cards on the dashboard.`;
+
+  // COGNITIVE / CONFUSED / SIMPLE EXPLANATION
+  if (/\b(confused|simple|explain|don't understand|lost|overwhelmed|what's happening)\b/.test(m))
+    return `No worries! Here's the simple version: 🚗 <b>You are in a Waymo self-driving car.</b> It is safely driving you to your destination. You have <b>${eta} minutes</b> left. The car knows the way — you don't need to do anything. I'm right here if you need me. 😊`;
+
+  // PREFS / PROFILE
+  if (/\b(pref|setting|profile|my needs|accessibility|what do you know about me)\b/.test(m))
+    return S.prefs.length
+      ? `Your ride profile includes: <b>${S.prefs.map(p=>PREF_LABELS[p]).join(', ')}</b>. All ride features are adjusted accordingly. Want to change anything?`
+      : `No specific accessibility needs are set. Just tell me what you need and I'll adjust! 😊`;
+
+  // WAYMO / WHAT IS THIS
+  if (/\b(waymo|what is this|what app|wayassist|how does this work|who are you)\b/.test(m))
+    return `I'm <b>WayAssist</b> — an AI accessibility companion built on top of Waymo. I give you real-time ride info and handle requests so you never need to call anyone during a ride. Waymo drives; I communicate. 🤝`;
+
+  // THANKS
+  if (/\b(thanks|thank you|appreciate|great|awesome|perfect|helpful|good job)\b/.test(m))
+    return `Happy to help, ${nm}! 😊 That's exactly what I'm here for. Anything else?`;
+
+  // SMALL TALK
+  if (/\b(how are you|you okay|bored|what's up|whats up|chat)\b/.test(m))
+    return `All good — focused on your ride! ${dist} miles left, ${eta} minutes to go. Anything I can help with? 🚗`;
+
+  // DEFAULT
+  const falls = [
+    `I'm connected to your live ride — ${eta} min left, ${dist} mi to go. Try asking: <i>"How long until we arrive?"</i>, <i>"Make it cooler"</i>, <i>"Where are we?"</i>, or <i>"Stop the car."</i>`,
+    `Didn't quite catch that — could you rephrase? I handle ride info, climate, directions, safety, and accessibility support.`,
+    `Good question — can you give me a bit more detail? I want to make sure I give you the right answer.`,
+  ];
+  return falls[Math.floor(Math.random() * falls.length)];
+}
+
+function send(text) {
+  const t = text.trim();
+  if (!t) return;
+  addMsg('user', t);
+  document.getElementById('chat-input').value = '';
+  showTyping();
+  setTimeout(() => { hideTyping(); addMsg('bot', reply(t)); }, 800 + Math.random() * 500);
+}
+
+document.getElementById('send-btn').addEventListener('click', () => send(document.getElementById('chat-input').value));
+document.getElementById('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') send(document.getElementById('chat-input').value); });
+document.getElementById('chips').addEventListener('click', e => { if (e.target.classList.contains('chip')) send(e.target.textContent.trim()); });
+
+// Voice input
+const VB = document.getElementById('voice-btn');
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  const rec = new SR();
+  rec.continuous = false; rec.lang = 'en-US'; rec.interimResults = false;
+  rec.onresult = e => { const t = e.results[0][0].transcript; document.getElementById('chat-input').value = t; send(t); };
+  rec.onend = () => { VB.classList.remove('listening'); VB.textContent = '🎙️'; };
+  rec.onerror = () => { VB.classList.remove('listening'); VB.textContent = '🎙️'; };
+  VB.addEventListener('click', () => {
+    VB.classList.contains('listening') ? rec.stop() : (VB.classList.add('listening'), VB.textContent='🔴', rec.start());
+  });
+} else {
+  VB.addEventListener('click', () => addMsg('bot', 'Voice input works in Chrome or Edge. You can type your question instead! 🎙️'));
+}
+
+// ═══════════════ SUMMARY ═══════════════
+function showSummary() {
+  goTo('s-summary');
+  document.getElementById('sum-greet').textContent = `Thanks for riding, ${S.name}. Here's your trip summary.`;
+  document.getElementById('sum-chats').textContent = S.chatCount;
+  const tags = document.getElementById('ptags');
+  tags.innerHTML = '';
+  (S.prefs.length ? S.prefs.map(p=>PREF_LABELS[p]) : ['Standard ride']).forEach(l => {
+    const s = document.createElement('span'); s.className='ptag'; s.textContent=l; tags.appendChild(s);
+  });
+  document.querySelectorAll('.star').forEach(star => {
+    star.addEventListener('click', () => {
+      const v = +star.dataset.v;
+      document.querySelectorAll('.star').forEach((s,i) => s.classList.toggle('lit', i < v));
+    });
+  });
+}
+
+document.getElementById('new-btn').addEventListener('click', () => {
+  clearInterval(S.rideTimer);
+  Object.assign(S, {name:'there',prefs:[],chatCount:0,progress:0,eta:8,dist:2.4,speed:24,rideTimer:null,pendingGreet:null,activeTab:'dashboard'});
+  document.getElementById('pname').value = '';
+  document.querySelectorAll('.pref-btn').forEach(b => b.classList.remove('selected'));
+  document.getElementById('messages').innerHTML = '';
+  document.getElementById('road-fill').style.width = '4%';
+  document.getElementById('car-icon').style.left  = '0%';
+  ['speed-val','eta-val'].forEach((id,i) => document.getElementById(id).textContent = [24,8][i]);
+  document.getElementById('dist-val').textContent = '2.4';
+  document.getElementById('climate-val').textContent = '72°F';
+  document.getElementById('route-eta-lbl').textContent = '8 min';
+  document.getElementById('notif').classList.remove('show');
+  document.getElementById('chat-badge').classList.remove('show');
+  document.querySelectorAll('.star').forEach(s => s.classList.remove('lit'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('nav-dashboard').classList.add('active');
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-dashboard').classList.add('active');
+  const dot = document.getElementById('map-dot');
+  if (dot) dot.setAttribute('cx', '15');
+  goTo('s-welcome');
+});
+</script>
+</body>
+</html>
